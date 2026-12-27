@@ -1,0 +1,10 @@
+[Unit]
+Description=Select deep sleep for the Nordic B660I S3 boot only
+ConditionKernelVersion=7.2.11-nordic-s3
+ConditionKernelCommandLine=systemd.wants=nordic-s3.service
+Before=sleep.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/install -Dm644 /usr/lib/nordic-s3/sleep.conf /run/systemd/sleep.conf.d/90-nordic-s3.conf

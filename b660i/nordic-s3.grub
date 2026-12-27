@@ -1,0 +1,10 @@
+menuentry 'Nordic S3 (B660I, deep)' --class arch --id nordic-s3 {
+    load_video
+    set gfxpayload=keep
+    insmod gzio
+    insmod part_gpt
+    insmod ext2
+    search --no-floppy --fs-uuid --set=root @ROOT_UUID@
+    linux /boot/vmlinuz-linux-b660-s3 root=UUID=@ROOT_UUID@ rw loglevel=3 quiet usbcore.autosuspend=-1 mem_sleep_default=deep pm_async=off hibernate_compression_threads=6 systemd.wants=nordic-s3.service
+    initrd /boot/intel-ucode.img /boot/initramfs-linux-b660-s3.img
+}

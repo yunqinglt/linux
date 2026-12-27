@@ -1,0 +1,64 @@
+pkgbase=linux-b660-s3
+pkgname=(linux-b660-s3 linux-b660-s3-headers)
+pkgver=7.2.11
+pkgrel=1
+arch=(x86_64)
+url='https://github.com/yunqinglt/linux/tree/b660i-s3'
+license=(GPL-2.0-only)
+options=(!strip !debug !lto)
+makedepends=(bc cpio libelf openssl pahole perl python zstd)
+_tree="$startdir/.."
+_release="$pkgver-nordic-s3"
+export LOCALVERSION=
+
+build() {
+    cd "$_tree"
+    make b660i_s3_defconfig
+    [[ $(make -s kernelrelease) == "$_release" ]] || return 1
+    grep -qx 'CONFIG_PINCTRL_ALDERLAKE=m' .config || return 1
+    if grep -Eq '^CONFIG_(MFD_INTEL_LPSS(_PCI|_ACPI)?|INTEL_IDMA64)=[ym]$' .config; then
+        return 1
+    fi
+    make -j"${JOBS:-4}" bzImage modules
+}
+
+package_linux-b660-s3() {
+    pkgdesc='Gigabyte B660I AORUS PRO DDR4 kernel with the LPSS/IDMA64 S3 workaround'
+    depends=(coreutils initramfs kmod)
+    optdepends=("$pkgbase-headers: DKMS builds" 'linux-firmware: device firmware')
+    cd "$_tree"
+    [[ $(<include/config/kernel.release) == "$_release" ]] || return 1
+    local modulesdir="$pkgdir/usr/lib/modules/$_release"
+    install -Dm644 arch/x86/boot/bzImage "$modulesdir/vmlinuz"
+    printf '%s\n' "$pkgbase" > "$modulesdir/pkgbase"
+    ZSTD_CLEVEL=6 make -j"${JOBS:-4}" INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 DEPMOD=/usr/bin/true modules_install
+    rm -f "$modulesdir/build" "$modulesdir/source"
+    install -Dm644 "$startdir/nordic-s3.service" "$pkgdir/usr/lib/systemd/system/nordic-s3.service"
+    install -Dm644 "$startdir/nordic-s3.conf" "$pkgdir/usr/lib/nordic-s3/sleep.conf"
+}
+
+package_linux-b660-s3-headers() {
+    pkgdesc='DKMS build headers for the Nordic B660I S3 kernel'
+    depends=(binutils glibc libelf openssl pahole zlib zstd)
+    provides=(LINUX-HEADERS)
+    cd "$_tree"
+    local builddir="$pkgdir/usr/lib/modules/$_release/build"
+    install -Dt "$builddir" -m644 .config Makefile Module.symvers System.map
+    printf '%s\n' "$_release" > "$builddir/version"
+    install -Dt "$builddir/kernel" -m644 kernel/Makefile
+    install -Dt "$builddir/arch/x86" -m644 arch/x86/Makefile
+    cp -a scripts include "$builddir/"
+    cp -a arch/x86/include "$builddir/arch/x86/"
+    install -Dt "$builddir/arch/x86/kernel" -m644 arch/x86/kernel/asm-offsets.s
+    install -Dt "$builddir/tools/objtool" tools/objtool/objtool
+    install -Dt "$builddir/drivers/md" -m644 drivers/md/*.h
+    install -Dt "$builddir/net/mac80211" -m644 net/mac80211/*.h
+    find . \( -path ./b660i -o -path ./.git \) -prune -o -name 'Kconfig*' -exec install -Dm644 '{}' "$builddir/{}" \;
+    make INSTALL_MOD_PATH="$pkgdir/usr" vdso_install link=
+    find "$builddir" -type f -name '*.o' -delete
+    find -L "$builddir" -type l -delete
+    install -Dm644 vmlinux "$builddir/vmlinux"
+    strip --strip-debug "$builddir/vmlinux"
+    install -d "$pkgdir/usr/src"
+    ln -s "../lib/modules/$_release/build" "$pkgdir/usr/src/$pkgbase"
+}
